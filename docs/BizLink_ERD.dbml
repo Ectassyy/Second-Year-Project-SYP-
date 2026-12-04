@@ -1,0 +1,520 @@
+// =============================================================
+// BizLink ERD v3  (4 Dec 2026)
+// B2B networking PWA for businesses in Nepal
+// Matches the real PostgreSQL database built by Prisma:
+//   integer ids, Prisma names (PascalCase tables, camelCase columns)
+// Groups named built_*   = in the database now (migrations init + add_pan_and_review_fields)
+// Groups named planned_* = not in the database yet
+// (header colours green/grey only show on paid dbdiagram plans)
+// Columns marked 'planned' are not in the database yet either
+// =============================================================
+
+Project BizLink {
+  database_type: 'PostgreSQL'
+  Note: 'ERD v3. Same names and integer ids as backend/prisma/schema.prisma. built_* groups are in the database, planned_* groups are not yet.'
+}
+
+// ---------------- ENUMS (built) ----------------
+
+Enum Role {
+  ADMIN
+  BUSINESS_OWNER
+  CONSUMER
+}
+
+Enum AccountStatus {
+  PENDING_OTP [note: 'signed up, OTP not entered yet']
+  ACTIVE
+  SUSPENDED   [note: 'temporary block by admin']
+  BANNED      [note: 'permanent block by admin']
+}
+
+Enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+Enum BusinessScale {
+  SMALL  [note: '1-10 staff']
+  MEDIUM [note: '11-100 staff']
+  LARGE  [note: '100+ staff']
+}
+
+Enum OtpPurpose {
+  VERIFY_ACCOUNT
+  RESET_PASSWORD
+}
+
+// ---------------- ENUMS (planned) ----------------
+
+Enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  SYSTEM
+}
+
+Enum PostVisibility {
+  PUBLIC        [note: 'consumers and business owners']
+  BUSINESS_ONLY [note: 'business owners only']
+}
+
+Enum PostStatus {
+  DRAFT
+  PUBLISHED
+  HIDDEN  [note: 'hidden by admin during review']
+  REMOVED
+}
+
+Enum ReportReason {
+  SPAM
+  ABUSE
+  MISINFORMATION
+  INAPPROPRIATE
+  OTHER
+}
+
+Enum ReportStatus {
+  OPEN
+  DISMISSED
+  ACTIONED
+}
+
+Enum ModerationActionType {
+  WARN
+  SUSPEND
+  BAN
+  UNBAN
+  REMOVE_CONTENT
+}
+
+Enum NewsCategory {
+  BUSINESS
+  ECONOMY
+  STOCK_MARKET
+  TECHNOLOGY
+  POLICY
+  OTHER
+}
+
+Enum NotificationType {
+  CHAT_MESSAGE
+  POST_LIKE
+  POST_COMMENT
+  NEW_FOLLOWER
+  VERIFICATION_UPDATE
+  SUBSCRIPTION
+  PAYMENT
+  SYSTEM
+}
+
+Enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+Enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  CANCELLED
+  EXPIRED
+}
+
+Enum PaymentStatus {
+  INITIATED
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+  EXPIRED
+  USER_CANCELED
+}
+
+Enum ChatbotRole {
+  USER
+  ASSISTANT
+}
+
+// ================= BUILT: USERS AND AUTH =================
+
+Table User [headercolor: #0b5a45] {
+  id           int           [pk, increment]
+  name         text          [not null]
+  email        text          [not null, unique]
+  phone        text          [not null]
+  passwordHash text          [not null, note: 'bcrypt']
+  role         Role          [not null, note: 'set by the server, never from the request']
+  status       AccountStatus [not null, default: 'PENDING_OTP']
+  createdAt    timestamp     [not null, default: `now()`]
+  avatarUrl    text          [note: 'planned']
+  updatedAt    timestamp     [note: 'planned']
+}
+
+Table OtpCode [headercolor: #0b5a45] {
+  id        int        [pk, increment]
+  userId    int        [not null, ref: > User.id]
+  purpose   OtpPurpose [not null]
+  codeHash  text       [not null, note: '6-digit code, HMAC-hashed']
+  attempts  int        [not null, default: 0, note: 'locked after 5 wrong tries']
+  expiresAt timestamp  [not null, note: 'createdAt + 5 minutes']
+  usedAt    timestamp
+  createdAt timestamp  [not null, default: `now()`, note: 'also used for the 30 s resend cooldown']
+
+  indexes {
+    (userId, purpose)
+  }
+}
+
+// ================= BUILT: BUSINESSES =================
+
+Table BusinessType [headercolor: #0b5a45] {
+  id   int  [pk, increment]
+  name text [not null, unique, note: 'Retail, Manufacturing, IT Services, Wholesale, Food & drink, Other (seeded)']
+}
+
+Table Business [headercolor: #0b5a45] {
+  id                 int                [pk, increment]
+  userId             int                [not null, unique, ref: - User.id, note: 'owner: one business per owner']
+  name               text               [not null]
+  contactNumber      text               [not null]
+  registrationNumber text               [note: 'company registration number']
+  panNumber          text               [unique, note: 'optional 9-digit PAN / VAT']
+  scale              BusinessScale      [not null]
+  verificationStatus VerificationStatus [not null, default: 'PENDING']
+  rejectionReason    text
+  verifiedById       int                [ref: >? User.id, note: 'admin who approved or rejected']
+  verifiedAt         timestamp
+  deletedAt          timestamp          [note: 'soft delete']
+  description        text               [note: 'planned']
+  logoUrl            text               [note: 'planned']
+  address            text               [note: 'planned']
+  city               text               [note: 'planned']
+  website            text               [note: 'planned']
+}
+
+// Prisma's automatic join table for the many-to-many Business <-> BusinessType
+Table _BusinessToBusinessType [headercolor: #0b5a45] {
+  A int [not null, ref: > Business.id, note: 'Business.id']
+  B int [not null, ref: > BusinessType.id, note: 'BusinessType.id']
+
+  indexes {
+    (A, B) [unique]
+    B
+  }
+  Note: 'A business can pick several business types at signup. Created automatically by Prisma.'
+}
+
+Table BusinessDocument [headercolor: #0b5a45] {
+  id           int                [pk, increment]
+  businessId   int                [not null, ref: > Business.id]
+  kind         text               [not null, note: 'certificate, pan or citizenship']
+  filePath     text               [not null, note: 'server-generated name, not served publicly']
+  status       VerificationStatus [not null, default: 'PENDING', note: 'per-document review result']
+  reviewedById int                [ref: >? User.id]
+  reviewedAt   timestamp
+  reviewNote   text
+  createdAt    timestamp          [not null, default: `now()`]
+}
+
+// ================= BUILT: CHATROOMS (main feature) =================
+
+Table ChatRoom [headercolor: #0b5a45] {
+  id             int [pk, increment]
+  businessTypeId int [not null, unique, ref: - BusinessType.id, note: 'one room per business type; name comes from BusinessType']
+}
+
+Table ChatRoomMember [headercolor: #0b5a45] {
+  roomId     int       [not null, ref: > ChatRoom.id]
+  userId     int       [not null, ref: > User.id, note: 'business owners only, joined automatically after OTP']
+  joinedAt   timestamp [not null, default: `now()`]
+  isMuted    boolean   [note: 'planned']
+  lastReadAt timestamp [note: 'planned: unread counts']
+
+  indexes {
+    (roomId, userId) [pk]
+  }
+}
+
+// ================= PLANNED: CHAT MESSAGES =================
+
+Table ChatMessage [headercolor: #9ca3af] {
+  id            int         [pk, increment]
+  roomId        int         [not null, ref: > ChatRoom.id]
+  senderId      int         [not null, ref: > User.id]
+  type          MessageType [not null, default: 'TEXT']
+  content       text
+  attachmentUrl text
+  createdAt     timestamp   [not null, default: `now()`]
+  deletedAt     timestamp   [note: 'soft delete']
+
+  indexes {
+    (roomId, createdAt)
+  }
+}
+
+// ================= PLANNED: BUSINESS EXTRAS =================
+
+Table BusinessHours [headercolor: #9ca3af] {
+  id         int     [pk, increment]
+  businessId int     [not null, ref: > Business.id]
+  dayOfWeek  int     [not null, note: '0 = Sunday ... 6 = Saturday']
+  openTime   text    [note: 'HH:MM']
+  closeTime  text    [note: 'HH:MM']
+  isClosed   boolean [not null, default: false]
+
+  indexes {
+    (businessId, dayOfWeek) [unique]
+  }
+}
+
+Table Follow [headercolor: #9ca3af] {
+  followerId int       [not null, ref: > User.id]
+  businessId int       [not null, ref: > Business.id]
+  createdAt  timestamp [not null, default: `now()`]
+
+  indexes {
+    (followerId, businessId) [pk]
+  }
+}
+
+// ================= PLANNED: FEED =================
+
+Table Post [headercolor: #9ca3af] {
+  id             int            [pk, increment]
+  businessId     int            [not null, ref: > Business.id]
+  businessTypeId int            [ref: >? BusinessType.id, note: 'optional industry tag']
+  title          text           [not null]
+  content        text           [not null]
+  coverImageUrl  text
+  visibility     PostVisibility [not null, default: 'PUBLIC']
+  status         PostStatus     [not null, default: 'PUBLISHED']
+  publishedAt    timestamp
+  createdAt      timestamp      [not null, default: `now()`]
+  updatedAt      timestamp
+  deletedAt      timestamp      [note: 'soft delete']
+
+  indexes {
+    (status, publishedAt)
+  }
+}
+
+Table PostMedia [headercolor: #9ca3af] {
+  id        int  [pk, increment]
+  postId    int  [not null, ref: > Post.id]
+  mediaUrl  text [not null]
+  mediaType text
+  sortOrder int  [not null, default: 0]
+}
+
+Table PostLike [headercolor: #9ca3af] {
+  postId    int       [not null, ref: > Post.id]
+  userId    int       [not null, ref: > User.id]
+  createdAt timestamp [not null, default: `now()`]
+
+  indexes {
+    (postId, userId) [pk]
+  }
+}
+
+Table PostComment [headercolor: #9ca3af] {
+  id        int       [pk, increment]
+  postId    int       [not null, ref: > Post.id]
+  userId    int       [not null, ref: > User.id]
+  parentId  int       [ref: >? PostComment.id, note: 'null = top-level comment, else a reply']
+  content   text      [not null]
+  createdAt timestamp [not null, default: `now()`]
+  updatedAt timestamp
+  deletedAt timestamp [note: 'soft delete']
+
+  indexes {
+    (postId, createdAt)
+  }
+}
+
+// ================= PLANNED: MODERATION =================
+
+Table Report [headercolor: #9ca3af] {
+  id             int          [pk, increment]
+  reporterId     int          [not null, ref: > User.id]
+  postId         int          [ref: >? Post.id]
+  commentId      int          [ref: >? PostComment.id]
+  messageId      int          [ref: >? ChatMessage.id]
+  reportedUserId int          [ref: >? User.id]
+  reason         ReportReason [not null]
+  details        text
+  status         ReportStatus [not null, default: 'OPEN']
+  reviewedById   int          [ref: >? User.id]
+  reviewedAt     timestamp
+  createdAt      timestamp    [not null, default: `now()`]
+
+  Note: 'Exactly one of postId, commentId, messageId or reportedUserId is set (checked in code).'
+}
+
+Table ModerationAction [headercolor: #9ca3af] {
+  id           int                  [pk, increment]
+  adminId      int                  [not null, ref: > User.id]
+  targetUserId int                  [not null, ref: > User.id]
+  reportId     int                  [ref: >? Report.id]
+  action       ModerationActionType [not null]
+  reason       text                 [not null]
+  expiresAt    timestamp            [note: 'end date for a suspension']
+  createdAt    timestamp            [not null, default: `now()`]
+}
+
+// ================= PLANNED: NEWS, NOTIFICATIONS, CHATBOT =================
+// NEPSE stock prices come live from the NEPSE API and are not stored.
+
+Table NewsArticle [headercolor: #9ca3af] {
+  id          int          [pk, increment]
+  title       text         [not null]
+  summary     text
+  content     text
+  category    NewsCategory [not null]
+  imageUrl    text
+  sourceName  text
+  sourceUrl   text         [unique, note: 'stops the same article being saved twice']
+  createdById int          [ref: >? User.id, note: 'admin, null if fetched automatically']
+  publishedAt timestamp
+  createdAt   timestamp    [not null, default: `now()`]
+
+  indexes {
+    (category, publishedAt)
+  }
+}
+
+Table Notification [headercolor: #9ca3af] {
+  id        int              [pk, increment]
+  userId    int              [not null, ref: > User.id]
+  type      NotificationType [not null]
+  title     text             [not null]
+  body      text
+  linkUrl   text             [note: 'page to open when clicked']
+  isRead    boolean          [not null, default: false]
+  readAt    timestamp
+  createdAt timestamp        [not null, default: `now()`]
+
+  indexes {
+    (userId, isRead)
+  }
+}
+
+Table ChatbotMessage [headercolor: #9ca3af] {
+  id        int         [pk, increment]
+  userId    int         [not null, ref: > User.id]
+  role      ChatbotRole [not null]
+  content   text        [not null]
+  createdAt timestamp   [not null, default: `now()`]
+
+  indexes {
+    (userId, createdAt)
+  }
+}
+
+// ================= PLANNED: PLANS AND KHALTI =================
+
+Table Plan [headercolor: #9ca3af] {
+  id           int           [pk, increment]
+  name         text          [not null, unique]
+  description  text
+  priceMonthly numeric(10,2)
+  priceYearly  numeric(10,2)
+  isFree       boolean       [not null, default: false]
+  isActive     boolean       [not null, default: true]
+}
+
+Table Feature [headercolor: #9ca3af] {
+  id          int  [pk, increment]
+  code        text [not null, unique]
+  name        text [not null]
+  description text
+}
+
+Table PlanFeature [headercolor: #9ca3af] {
+  planId     int [not null, ref: > Plan.id]
+  featureId  int [not null, ref: > Feature.id]
+  limitValue int [note: 'null = unlimited']
+
+  indexes {
+    (planId, featureId) [pk]
+  }
+}
+
+Table Subscription [headercolor: #9ca3af] {
+  id           int                [pk, increment]
+  businessId   int                [not null, ref: > Business.id]
+  planId       int                [not null, ref: > Plan.id]
+  billingCycle BillingCycle       [not null]
+  status       SubscriptionStatus [not null, default: 'PENDING']
+  startsAt     timestamp
+  endsAt       timestamp
+  autoRenew    boolean            [not null, default: false]
+  cancelledAt  timestamp
+  createdAt    timestamp          [not null, default: `now()`]
+
+  indexes {
+    (businessId, status)
+  }
+}
+
+Table Payment [headercolor: #9ca3af] {
+  id              int           [pk, increment]
+  subscriptionId  int           [not null, ref: > Subscription.id]
+  businessId      int           [not null, ref: > Business.id]
+  amount          numeric(10,2) [not null]
+  currency        text          [not null, default: 'NPR']
+  gateway         text          [not null, default: 'khalti']
+  purchaseOrderId text          [not null, unique]
+  pidx            text          [unique, note: 'Khalti payment id']
+  transactionId   text
+  status          PaymentStatus [not null, default: 'INITIATED']
+  paymentUrl      text
+  gatewayResponse jsonb
+  paidAt          timestamp
+  createdAt       timestamp     [not null, default: `now()`]
+}
+
+// ---------------- DIAGRAM GROUPS ----------------
+
+TableGroup built_auth_and_businesses [color: #0b5a45] {
+  User
+  OtpCode
+  Business
+  BusinessType
+  _BusinessToBusinessType
+  BusinessDocument
+}
+
+TableGroup built_chatrooms [color: #0b5a45] {
+  ChatRoom
+  ChatRoomMember
+}
+
+TableGroup planned_chat_and_business [color: #9ca3af] {
+  ChatMessage
+  BusinessHours
+  Follow
+}
+
+TableGroup planned_feed [color: #9ca3af] {
+  Post
+  PostMedia
+  PostLike
+  PostComment
+}
+
+TableGroup planned_admin_and_modules [color: #9ca3af] {
+  Report
+  ModerationAction
+  NewsArticle
+  Notification
+  ChatbotMessage
+}
+
+TableGroup planned_billing [color: #9ca3af] {
+  Plan
+  Feature
+  PlanFeature
+  Subscription
+  Payment
+}
