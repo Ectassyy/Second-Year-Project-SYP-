@@ -9,7 +9,9 @@ import { api } from "../api.js";
 const ICONS = { retail: ShoppingBag, manufacturing: Factory, "it services": Cpu, wholesale: Package, "food & beverage": UtensilsCrossed, "food & drink": UtensilsCrossed, other: Ellipsis };
 // API enum values for the company size cards.
 const SIZES = [["SMALL", "Small", "1–10 staff"], ["MEDIUM", "Medium", "11–100 staff"], ["LARGE", "Large", "100+ staff"]];
-const MAX_FILES = 3, MAX_MB = 5, DOC_FIELDS = ["certificate", "pan", "citizenship"]; // server field names, in order
+const MAX_FILES = 3, MAX_MB = 5;
+// Server upload field names (one file each), shown as a "what is this file?" choice per document.
+const DOC_KINDS = [["certificate", "Registration certificate"], ["pan", "PAN / VAT certificate"], ["citizenship", "Citizenship"]];
 const slug = (n) => n.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const HEADLINE = ["Grow your", "business with a", "verified network."];
 
@@ -54,7 +56,8 @@ export default function SignupBusiness() {
       if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) return setErrors({ documents: "Use a PDF, JPG or PNG file." });
       if (f.size > MAX_MB * 1024 * 1024) return setErrors({ documents: `Each file must be ${MAX_MB} MB or smaller.` });
       if (next.length >= MAX_FILES) return setErrors({ documents: `You can upload up to ${MAX_FILES} files.` });
-      next.push(f);
+      const free = DOC_KINDS.find(([k]) => !next.some((d) => d.kind === k));
+      next.push({ file: f, kind: free[0] });
     }
     setErrors({}); setFiles(next);
   }
@@ -74,7 +77,7 @@ export default function SignupBusiness() {
     fd.append("scale", size);
     if (pan.trim()) fd.append("panNumber", pan.trim());
     fd.append("businessTypes", JSON.stringify(picked));
-    files.forEach((f, i) => fd.append(DOC_FIELDS[i], f));
+    files.forEach(({ file, kind }) => fd.append(kind, file));
     try {
       await api.registerBusiness(fd);
       navigate("/verify", { state: { email } });
@@ -170,11 +173,15 @@ export default function SignupBusiness() {
               {errors.documents && <p className="err" role="alert">{errors.documents}</p>}
             </div>
             <ul className="files">
-              {files.map((f, i) => (
-                <li key={f.name + i}>
+              {files.map(({ file, kind }, i) => (
+                <li key={file.name + i}>
                   <FileText size={20} strokeWidth={1.75} />
-                  <div><b>{f.name}</b><small><CircleCheck size={12} /> Added</small></div>
-                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={16} /></button>
+                  <div><b>{file.name}</b><small><CircleCheck size={12} /> Added</small></div>
+                  <select value={kind} aria-label={`Document type for ${file.name}`}
+                    onChange={(e) => setFiles(files.map((d, j) => (j === i ? { ...d, kind: e.target.value } : d)))}>
+                    {DOC_KINDS.filter(([k]) => k === kind || !files.some((d) => d.kind === k)).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                  </select>
+                  <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={16} /></button>
                 </li>
               ))}
             </ul>
