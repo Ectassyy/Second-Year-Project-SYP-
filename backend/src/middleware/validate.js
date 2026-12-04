@@ -27,6 +27,12 @@ const otp = z.object({ email, code: z.string().regex(/^\d{6}$/, "Code must be 6 
 const emailOnly = z.object({ email });
 const resetPassword = otp.extend({ newPassword: password });
 
+// Admin approve / reject. A reason is required when rejecting so the owner knows what to fix.
+const verifyDecision = z.object({
+  decision: z.enum(["VERIFIED", "REJECTED"], { errorMap: () => ({ message: "Decision must be VERIFIED or REJECTED" }) }),
+  reason: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(500, "Keep the reason under 500 characters").optional()),
+}).refine((d) => d.decision !== "REJECTED" || (d.reason && d.reason.length >= 5), { message: "Give a reason of at least 5 characters when rejecting", path: ["reason"] });
+
 const validate = (schema) => (req, res, next) => {
   const r = schema.safeParse(req.body);
   if (!r.success) {
@@ -35,4 +41,4 @@ const validate = (schema) => (req, res, next) => {
   }
   req.body = r.data; next();
 };
-module.exports = { validate, schemas: { consumerRegister, businessRegister, login, otp, emailOnly, resetPassword } };
+module.exports = { validate, schemas: { consumerRegister, businessRegister, login, otp, emailOnly, resetPassword, verifyDecision } };

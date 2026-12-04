@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "prisma:migrate": "prisma migrate dev",
     "seed": "node prisma/seed.js",
-    "test": "node --test test/auth.test.js"
+    "test": "node --test test/auth.test.js test/admin.test.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

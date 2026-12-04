@@ -20,6 +20,17 @@ function shapeUser(u) {
   return { ...u, business: business || null, rooms };
 }
 
+// Business row with optional include: { user, types, documents }, like Prisma returns it.
+function shapeBusiness(b, include) {
+  if (!b) return null;
+  const { typeIds, ...row } = b;
+  const out = { deletedAt: null, rejectionReason: null, panNumber: null, registrationNumber: null, ...row };
+  if (include?.user) out.user = db.users.find((u) => u.id === b.userId);
+  if (include?.types) out.types = (typeIds || []).map((tid) => db.types.find((t) => t.id === tid));
+  if (include?.documents) out.documents = db.docs.filter((d) => d.businessId === b.id);
+  return out;
+}
+
 const matches = (row, where) => Object.entries(where).every(([k, v]) => (v === null ? row[k] == null : row[k] === v));
 
 module.exports = {
@@ -39,7 +50,16 @@ module.exports = {
     update: async ({ where, data }) => { const u = db.users.find((x) => matches(x, where)); Object.assign(u, data); return u; },
   },
   business: {
-    findUnique: async ({ where }) => db.businesses.find((b) => matches(b, where)) || null,
+    findUnique: async ({ where, include }) => shapeBusiness(db.businesses.find((b) => matches(b, where)), include),
+    findMany: async ({ where = {}, include, orderBy } = {}) => {
+      const rows = db.businesses.filter((b) => matches(b, where)).map((b) => shapeBusiness(b, include));
+      return orderBy?.id === "desc" ? rows.sort((a, b) => b.id - a.id) : rows.sort((a, b) => a.id - b.id);
+    },
+    update: async ({ where, data }) => { const b = db.businesses.find((x) => matches(x, where)); Object.assign(b, data); return { ...b }; },
+  },
+  businessDocument: {
+    findUnique: async ({ where }) => db.docs.find((d) => matches(d, where)) || null,
+    updateMany: async ({ where, data }) => { const rows = db.docs.filter((d) => matches(d, where)); rows.forEach((d) => Object.assign(d, data)); return { count: rows.length }; },
   },
   businessType: {
     count: async ({ where }) => db.types.filter((t) => where.id.in.includes(t.id)).length,

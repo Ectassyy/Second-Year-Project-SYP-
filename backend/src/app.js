@@ -10,10 +10,11 @@ app.use(helmet());
 app.use(cors({ origin: cfg.clientUrl, credentials: true }));
 app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
-// Verification documents are NOT served publicly; admins will get a protected route later.
+// Verification documents are NOT served publicly; admins view them through GET /api/admin/documents/:id/file.
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.use("/api/auth", require("./routes/auth.routes"));
+app.use("/api/admin", require("./routes/admin.routes"));
 
 app.use((_req, res) => res.status(404).json({ message: "Not found." }));
 app.use((err, _req, res, _next) => {

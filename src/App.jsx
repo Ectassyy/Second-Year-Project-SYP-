@@ -6,6 +6,9 @@ import SignupBusiness from "./pages/SignupBusiness.jsx";
 import VerifyOtp from "./pages/VerifyOtp.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Home from "./pages/Home.jsx";
+import AdminLayout from "./pages/admin/AdminLayout.jsx";
+import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
+import Verification from "./pages/admin/Verification.jsx";
 
 const HOME = { ADMIN: "/admin", BUSINESS_OWNER: "/business/feed", CONSUMER: "/feed" };
 
@@ -32,7 +35,10 @@ export default function App() {
       <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
       <Route path="/feed" element={<Protected roles={["CONSUMER"]}><Home title="Consumer feed" /></Protected>} />
       <Route path="/business/feed" element={<Protected roles={["BUSINESS_OWNER"]}><Home title="Business feed" /></Protected>} />
-      <Route path="/admin" element={<Protected roles={["ADMIN"]}><Home title="Admin dashboard" /></Protected>} />
+      <Route path="/admin" element={<Protected roles={["ADMIN"]}><AdminLayout /></Protected>}>
+        <Route index element={<AdminDashboard />} />
+        <Route path="verification" element={<Verification />} />
+      </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );

@@ -10,12 +10,13 @@ export class ApiError extends Error {
 }
 
 // `json` for JSON bodies, `form` (FormData) for uploads. The httpOnly cookie travels with every call.
-async function request(path, { method = "GET", json, form } = {}) {
+// `base` is the API area: /api/auth (default) or /api/admin.
+async function request(path, { method = "GET", json, form, base = "/api/auth" } = {}) {
   const init = { method, credentials: "include", headers: {} };
   if (json) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(json); }
   if (form) init.body = form;
   let res;
-  try { res = await fetch(`${BASE}/api/auth${path}`, init); }
+  try { res = await fetch(`${BASE}${base}${path}`, init); }
   catch { throw new ApiError("Cannot reach the server. Check your connection and try again.", 0); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(data.message || "Something went wrong.", res.status, data);
@@ -33,4 +34,15 @@ export const api = {
   me: () => request("/me"),
   forgotPassword: (json) => request("/forgot-password", { method: "POST", json }),
   resetPassword: (json) => request("/reset-password", { method: "POST", json }),
+};
+
+// Admin area (ADMIN role only).
+const admin = (path, opts = {}) => request(path, { ...opts, base: "/api/admin" });
+export const adminApi = {
+  stats: () => admin("/stats"),
+  businesses: (status = "PENDING") => admin(`/businesses?status=${encodeURIComponent(status)}`),
+  business: (id) => admin(`/businesses/${id}`),
+  decide: (id, decision, reason) => admin(`/businesses/${id}/verification`, { method: "PATCH", json: { decision, reason } }),
+  // Opened in a new tab; the login cookie is sent with it, so only admins can view the file.
+  documentUrl: (id) => `${BASE}/api/admin/documents/${id}/file`,
 };

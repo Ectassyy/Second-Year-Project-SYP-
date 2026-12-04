@@ -109,7 +109,7 @@ exports.me = asyncHandler(async (req, res) => {
   });
   res.json({
     user: publicUser(user),
-    business: user.business && { name: user.business.name, scale: user.business.scale, verificationStatus: user.business.verificationStatus, types: user.business.types.map((t) => t.name) },
+    business: user.business && { name: user.business.name, scale: user.business.scale, verificationStatus: user.business.verificationStatus, rejectionReason: user.business.rejectionReason ?? null, types: user.business.types.map((t) => t.name) },
     chatRooms: user.rooms.map((m) => ({ id: m.room.id, name: m.room.businessType.name })),
   });
 });
