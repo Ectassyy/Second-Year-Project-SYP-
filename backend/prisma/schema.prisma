@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  url      = env("DATABASE_URL")
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  BUSINESS_OWNER
+  CONSUMER
+}
+
+enum AccountStatus {
+  PENDING_OTP
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BusinessScale {
+  SMALL
+  MEDIUM
+  LARGE
+}
+
+enum OtpPurpose {
+  VERIFY_ACCOUNT
+  RESET_PASSWORD
+}
+
+model User {
+  id           Int              @id @default(autoincrement())
+  name         String
+  email        String           @unique
+  phone        String
+  passwordHash String
+  role         Role
+  status       AccountStatus    @default(PENDING_OTP)
+  createdAt    DateTime         @default(now())
+  business     Business?          @relation("BusinessOwner")
+  otps         OtpCode[]
+  rooms        ChatRoomMember[]
+  // admin review history (filled when an admin approves or rejects)
+  verifiedBusinesses Business[]         @relation("BusinessVerifier")
+  reviewedDocuments  BusinessDocument[] @relation("DocumentReviewer")
+}
+
+model Business {
+  id                 Int                @id @default(autoincrement())
+  userId             Int                @unique
+  user               User               @relation("BusinessOwner", fields: [userId], references: [id])
+  name               String
+  contactNumber      String
+  registrationNumber String?
+  panNumber          String?            @unique
+  scale              BusinessScale
+  verificationStatus VerificationStatus @default(PENDING)
+  rejectionReason    String?
+  verifiedById       Int?
+  verifiedBy         User?              @relation("BusinessVerifier", fields: [verifiedById], references: [id])
+  verifiedAt         DateTime?
+  deletedAt          DateTime?
+  types              BusinessType[]
+  documents          BusinessDocument[]
+}
+
+model BusinessType {
+  id         Int        @id @default(autoincrement())
+  name       String     @unique
+  businesses Business[]
+  chatRoom   ChatRoom?
+}
+
+model BusinessDocument {
+  id         Int      @id @default(autoincrement())
+  businessId Int
+  business   Business @relation(fields: [businessId], references: [id])
+  kind         String
+  filePath     String
+  status       VerificationStatus @default(PENDING)
+  reviewedById Int?
+  reviewedBy   User?              @relation("DocumentReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+  reviewNote   String?
+  createdAt    DateTime           @default(now())
+}
+
+model OtpCode {
+  id        Int        @id @default(autoincrement())
+  userId    Int
+  user      User       @relation(fields: [userId], references: [id])
+  purpose   OtpPurpose
+  codeHash  String
+  attempts  Int        @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([userId, purpose])
+}
+
+model ChatRoom {
+  id             Int              @id @default(autoincrement())
+  businessTypeId Int              @unique
+  businessType   BusinessType     @relation(fields: [businessTypeId], references: [id])
+  members        ChatRoomMember[]
+}
+
+model ChatRoomMember {
+  roomId   Int
+  userId   Int
+  room     ChatRoom @relation(fields: [roomId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+  joinedAt DateTime @default(now())
+
+  @@id([roomId, userId])
+}
