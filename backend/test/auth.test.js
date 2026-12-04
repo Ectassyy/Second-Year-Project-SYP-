@@ -94,7 +94,7 @@ test("business: full flow register -> OTP -> auto-join -> login -> /me", async (
 });
 
 test("OTP locks after 5 wrong tries", async () => {
-  await fetch(base + "/register/business", { method: "POST", body: bizForm({ email: "lock@test.com" }) });
+  await fetch(base + "/register/business", { method: "POST", body: bizForm({ email: "lock@test.com", panNumber: "987654321" }) });
   for (let i = 0; i < 5; i++) await post("/verify-otp", { email: "lock@test.com", code: "111111" });
   const r = await post("/verify-otp", { email: "lock@test.com", code: lastCode("lock@test.com") });
   assert.equal(r.status, 400); assert.match((await r.json()).message, /Too many attempts/);
