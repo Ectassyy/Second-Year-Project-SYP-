@@ -43,6 +43,16 @@ export const adminApi = {
   businesses: (status = "PENDING") => admin(`/businesses?status=${encodeURIComponent(status)}`),
   business: (id) => admin(`/businesses/${id}`),
   decide: (id, decision, reason) => admin(`/businesses/${id}/verification`, { method: "PATCH", json: { decision, reason } }),
-  // Opened in a new tab; the login cookie is sent with it, so only admins can view the file.
-  documentUrl: (id) => `${BASE}/api/admin/documents/${id}/file`,
+  // Downloads a verification document with the login cookie (like every other API call)
+  // and returns a temporary blob: URL that the browser can show in a new tab.
+  documentBlobUrl: async (id) => {
+    let res;
+    try { res = await fetch(`${BASE}/api/admin/documents/${id}/file`, { credentials: "include" }); }
+    catch { throw new ApiError("Cannot reach the server. Check your connection and try again.", 0); }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new ApiError(data.message || "Could not open the document.", res.status, data);
+    }
+    return URL.createObjectURL(await res.blob());
+  },
 };

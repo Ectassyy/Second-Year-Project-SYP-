@@ -33,6 +33,18 @@ export default function Verification() {
   function pick(b) { setSelected(b); setNotice(""); }
   function changeTab(t) { setTab(t); setNotice(""); setParams({}, { replace: true }); }
 
+  // Opens a document in a new tab. The tab is opened first (inside the click) so pop-up blockers allow it,
+  // then the file is fetched with the login cookie and shown there.
+  async function openDocument(doc) {
+    setError("");
+    const tab = window.open("", "_blank");
+    try {
+      const url = await adminApi.documentBlobUrl(doc.id);
+      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.assign(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { tab?.close(); setError(e.message); }
+  }
+
   async function decide(decision, reason) {
     if (!selected) return;
     setBusy(true); setError(""); setNotice("");
@@ -106,7 +118,7 @@ export default function Verification() {
                     <li key={d.id}>
                       <FileText size={20} strokeWidth={1.75} />
                       <div><b>{DOC_LABELS[d.kind] || d.kind}</b><small className={`doc-${d.status.toLowerCase()}`}>{STATUS_LABELS[d.status]}</small></div>
-                      <a className="link open-doc" href={adminApi.documentUrl(d.id)} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={14} /></a>
+                      <button type="button" className="link-btn open-doc" onClick={() => openDocument(d)}>Open <ExternalLink size={14} /></button>
                     </li>
                   ))}
                 </ul>

@@ -6,7 +6,8 @@ import { useAuth } from "../../auth.jsx";
 import { adminApi } from "../../api.js";
 import { initials } from "./format.js";
 
-// Sidebar + top bar from the Admin Dashboard design. Items marked `soon` are shown but not built yet.
+// Sidebar + top bar from the Admin Dashboard design. Items marked `soon` are not built yet:
+// they look like the design but are not links (hover shows "Coming soon").
 const NAV = [
   { group: "Overview", items: [
     { to: "/admin", end: true, label: "Dashboard", Icon: LayoutGrid },
@@ -46,7 +47,7 @@ export default function AdminLayout() {
               <p className="adm-group-title">{group}</p>
               {items.map(({ to, end, label, Icon, soon, badge }) => soon ? (
                 <span key={label} className="adm-link soon" aria-disabled="true" title="Coming soon">
-                  <Icon size={18} strokeWidth={1.75} /> {label} <small>Soon</small>
+                  <Icon size={18} strokeWidth={1.75} /> {label}
                 </span>
               ) : (
                 <NavLink key={label} to={to} end={end} className={({ isActive }) => `adm-link ${isActive ? "active" : ""}`}>
